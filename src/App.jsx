@@ -20,6 +20,7 @@ import { MyJourney } from './components/MyJourney';
 import { GroupsPage } from './components/GroupsPage';
 import { ProfilePage } from './components/ProfilePage';
 import { AdminPage } from './components/AdminPage';
+import { saveBookingToDb } from './lib/supabase';
 
 /* Toast Notification Hook */
 function useToast() {
@@ -266,6 +267,14 @@ export default function App() {
     setConfirmedBooking(newBooking);
     setStatusIdx(0);
 
+    // Persist confirmed booking & passengers to Supabase
+    saveBookingToDb(newBooking).catch(err => console.warn('Supabase booking save error:', err));
+    try {
+      localStorage.setItem('TVN_LAST_BOOKING_CODE', bookingId);
+    } catch (e) {
+      // storage quota fallback
+    }
+
     // Save passengers to saved travelers list if new
     passengers.forEach(p => {
       if (p.name && !savedTravelers.some(s => s.name.toLowerCase() === p.name.toLowerCase())) {
@@ -301,10 +310,14 @@ export default function App() {
         ]);
       }
       setConfirmedBooking(null);
+      try {
+        localStorage.removeItem('TVN_LAST_BOOKING_CODE');
+      } catch (e) {}
       showToast('Booking has been cancelled.', 'warn');
       go('landing');
     }
   };
+
 
   return (
     <div

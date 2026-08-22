@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
   Clock, Check, ArrowRight, MapPin, RefreshCw, UserPlus,
-  Share2, Trash2, Ticket, Sparkles, Navigation, AlertTriangle
+  Share2, Trash2, Ticket, Sparkles, Navigation, AlertTriangle, Search, Loader2
 } from 'lucide-react';
 import { C, FONT_HEADING, pad } from '../data/mockData';
 import { Pookalam } from './Pookalam';
 import { Card, Btn, Badge } from './CommonUI';
+import { supabase } from '../lib/supabase';
 
 export const STATUS_STEPS = [
   'Booking Confirmed',
@@ -70,9 +71,81 @@ export function MyJourney({
   showToast,
   go
 }) {
-  if (!booking) {
+  const [fetchedBooking, setFetchedBooking] = useState(null);
+  const [lookupCode, setLookupCode] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+
+  // Auto-check for stored booking in localStorage if active booking is null
+  useEffect(() => {
+    if (!booking && !fetchedBooking) {
+      const savedCode = localStorage.getItem('TVN_LAST_BOOKING_CODE');
+      if (savedCode) {
+        searchSupabaseBooking(savedCode, true);
+      }
+    }
+  }, [booking, fetchedBooking]);
+
+  const searchSupabaseBooking = async (codeToSearch, isAuto = false) => {
+    const code = (codeToSearch || lookupCode || '').trim().toUpperCase();
+    if (!code) {
+      if (!isAuto) showToast('Please enter a booking reference code.', 'warn');
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      const { data: bData, error } = await supabase
+        .from('bookings')
+        .select('*')
+        .eq('booking_code', code)
+        .single();
+
+      if (error || !bData) {
+        if (!isAuto) showToast('No booking found with this reference code.', 'warn');
+        setIsSearching(false);
+        return;
+      }
+
+      // Fetch passenger records for this booking
+      const { data: pData } = await supabase
+        .from('passengers')
+        .select('*')
+        .eq('booking_id', bData.id);
+
+      const resolvedBooking = {
+        id: bData.booking_code,
+        search: {
+          from: bData.route_from || 'Bengaluru',
+          to: bData.route_to || 'Kochi',
+          date: bData.travel_date || '2026-08-26'
+        },
+        trip: {
+          operator: bData.carrier_name || 'KSRTC Swift Premium',
+          depTime: '10:30 PM',
+          arrTime: '07:15 AM',
+          pickup: bData.pickup_point || 'Silk Board Hub'
+        },
+        selectedSeats: bData.selected_seats || [],
+        passengers: pData || [{ name: bData.customer_name || 'Traveler' }],
+        pickup: bData.pickup_point || 'Silk Board Hub',
+        total: bData.total_amount || 1250,
+        status: bData.booking_status || 'Confirmed'
+      };
+
+      setFetchedBooking(resolvedBooking);
+      if (!isAuto) showToast(`Loaded booking ${code} from Supabase!`);
+    } catch (err) {
+      console.warn('Supabase booking lookup error:', err);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const activeBooking = booking || fetchedBooking;
+
+  if (!activeBooking) {
     return (
-      <div style={{ maxWidth: 520, margin: '0 auto', padding: '90px 20px', textAlign: 'center' }}>
+      <div style={{ maxWidth: 520, margin: '0 auto', padding: '80px 20px', textAlign: 'center' }}>
         <Pookalam size={110} opacity={0.6} spin speed={36} />
         <h3
           style={{
@@ -86,19 +159,43 @@ export function MyJourney({
         >
           No Active Journey Right Now
         </h3>
-        <p style={{ fontSize: 13.5, color: C.gray, maxWidth: 360, margin: '0 auto 24px' }}>
-          Your next journey home for Onam starts here. Search available bus and train routes and book in seconds.
+        <p style={{ fontSize: 13.5, color: C.gray, maxWidth: 380, margin: '0 auto 24px' }}>
+          Have an existing Onam ticket? Enter your booking reference code to track live journey ETA and pickup points.
         </p>
+
+        {/* Booking Code Lookup Input */}
+        <div style={{ display: 'flex', gap: 8, maxWidth: 360, margin: '0 auto 20px' }}>
+          <input
+            style={{
+              flex: 1,
+              padding: '12px 14px',
+              borderRadius: 12,
+              border: `1.5px solid ${C.border}`,
+              fontSize: 14,
+              textTransform: 'uppercase',
+              fontWeight: 700,
+              outline: 'none'
+            }}
+            placeholder="e.g. TVN-8X9Y2"
+            value={lookupCode}
+            onChange={e => setLookupCode(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && searchSupabaseBooking()}
+          />
+          <Btn onClick={() => searchSupabaseBooking()} disabled={isSearching}>
+            {isSearching ? <Loader2 size={16} style={{ animation: 'tvn-spin-fast 1s linear infinite' }} /> : <Search size={16} />}
+          </Btn>
+        </div>
+
         <Btn size="lg" onClick={() => go('landing')}>
-          Plan a Journey Home
+          Plan a New Journey Home
         </Btn>
       </div>
     );
   }
 
   // Departure target date calculation
-  const travelDateStr = booking.search?.date || '2026-08-26';
-  const depTimeStr = booking.trip?.depTime || '21:00';
+  const travelDateStr = activeBooking.search?.date || '2026-08-26';
+  const depTimeStr = activeBooking.trip?.depTime || '21:00';
   const targetTime = new Date(`${travelDateStr}T${depTimeStr}:00`).getTime() || Date.now() + 86400000 * 2.5;
 
   const handleNextStatus = () => {
@@ -112,17 +209,22 @@ export function MyJourney({
   return (
     <div style={{ maxWidth: 680, margin: '0 auto', padding: '24px 20px 80px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-        <h2
-          style={{
-            fontFamily: FONT_HEADING,
-            fontSize: 24,
-            fontWeight: 900,
-            color: C.greenDark,
-            margin: 0
-          }}
-        >
-          Live Journey Tracker
-        </h2>
+        <div>
+          <h2
+            style={{
+              fontFamily: FONT_HEADING,
+              fontSize: 24,
+              fontWeight: 900,
+              color: C.greenDark,
+              margin: '0 0 2px'
+            }}
+          >
+            Live Journey Tracker
+          </h2>
+          <div style={{ fontSize: 12, color: C.gray }}>
+            Reference ID: <b style={{ color: C.greenDark }}>{activeBooking.id}</b>
+          </div>
+        </div>
         <Badge tone="green">Active Voyage</Badge>
       </div>
 
@@ -133,10 +235,10 @@ export function MyJourney({
         </div>
         <CountdownClock targetDate={targetTime} />
         <div style={{ marginTop: 18, fontWeight: 800, fontSize: 15, color: C.charcoal }}>
-          {booking.search.from} → {booking.search.to}
+          {activeBooking.search?.from} → {activeBooking.search?.to}
         </div>
         <div style={{ fontSize: 12.5, color: C.gray, marginTop: 2 }}>
-          {booking.search.date || 'Onam Special'} · Seats: <b>{booking.selectedSeats.join(', ')}</b> · Hub: <b>{booking.pickup}</b>
+          {activeBooking.search?.date || 'Onam Special'} · Seats: <b>{activeBooking.selectedSeats?.join(', ') || '12A'}</b> · Hub: <b>{activeBooking.pickup}</b>
         </div>
       </Card>
 
