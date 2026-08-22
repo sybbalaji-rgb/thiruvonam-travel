@@ -1,0 +1,411 @@
+:root {
+  /* Core Onam Palette */
+  --color-green: #064E3B;         /* Kerala Deep Green (Primary) */
+  --color-green-dark: #022C22;    /* Ultra Deep Green */
+  --color-green-soft: #ECFDF5;    /* Soft Mint Green Tint */
+  --color-green-light: #047857;   /* Deep Emerald Green */
+  --color-emerald: #059669;      /* Emerald Green (Secondary) */
+
+  --color-gold: #D4AF37;         /* Kasavu Gold */
+  --color-gold-light: #FDE047;    /* Bright Kasavu Gold */
+  --color-gold-soft: #FEF9C3;     /* Soft Kasavu Glow */
+  --color-gold-dark: #A16207;     /* Deep Mustard Gold */
+
+  --color-sun-yellow: #FACC15;    /* Onam Sun Yellow */
+  --color-marigold: #F97316;      /* Marigold Orange */
+  --color-marigold-light: #FFEDD5;/* Soft Marigold Tint */
+  --color-pookalam-pink: #EC4899; /* Pookalam Pink */
+  --color-flower-red: #DC2626;    /* Flower Red */
+  --color-kerala-earth: #78350F;  /* Kerala Earth Wood */
+  --color-sunset: #FB923C;        /* Sunset Warm Orange */
+
+  --color-jasmine-white: #FFFDF5; /* Jasmine White */
+  --color-ivory: #FFF8E7;        /* Warm Ivory (Foundation) */
+  --color-ivory-warm: #FEF3C7;    /* Rich Warm Cream */
+  --color-surface: #FFFFFF;
+  --color-surface-trans: rgba(255, 255, 255, 0.92);
+  --color-charcoal: #1F2937;
+  --color-gray: #6B7280;
+  --color-gray-light: #E5E7EB;
+  --color-gray-subtle: #F9FAFB;
+  --color-border: #E5E0D0;
+  --color-border-subtle: #F3EEDB;
+
+  --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+
+  --shadow-sm: 0 1px 3px rgba(6, 78, 59, 0.04), 0 1px 2px rgba(0,0,0,0.02);
+  --shadow-md: 0 4px 14px rgba(6, 78, 59, 0.06), 0 1px 3px rgba(0,0,0,0.04);
+  --shadow-lg: 0 14px 40px rgba(6, 78, 59, 0.09), 0 4px 14px rgba(212, 175, 55, 0.1);
+  --shadow-xl: 0 24px 60px rgba(6, 78, 59, 0.16), 0 8px 24px rgba(212, 175, 55, 0.14);
+  --shadow-glow-gold: 0 0 28px rgba(212, 175, 55, 0.38);
+  --shadow-glow-green: 0 0 24px rgba(6, 78, 59, 0.25);
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 32px;
+  --radius-full: 9999px;
+
+  --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-spring: 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-main);
+  background-color: var(--color-ivory);
+  color: var(--color-charcoal);
+  min-height: 100vh;
+  line-height: 1.5;
+  overflow-x: hidden;
+  background-image: 
+    radial-gradient(var(--color-border-subtle) 1px, transparent 1px),
+    radial-gradient(var(--color-border-subtle) 1px, var(--color-ivory) 1px);
+  background-size: 36px 36px;
+  background-position: 0 0, 18px 18px;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-ivory);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-gold);
+  border-radius: var(--radius-full);
+  border: 2px solid var(--color-ivory);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-gold-dark);
+}
+
+/* Selection */
+::selection {
+  background: var(--color-gold-soft);
+  color: var(--color-green-dark);
+}
+
+/* Inputs & Form Elements with Gold Outline + Green Glow */
+input, select, textarea, button {
+  font-family: inherit;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--color-gold) !important;
+  box-shadow: 0 0 0 3px rgba(6, 78, 59, 0.12), 0 0 12px rgba(212, 175, 55, 0.25) !important;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* 3D Scene Specific Classes */
+.scene-perspective {
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Kasavu Gold Shimmer */
+.kasavu-gold-text {
+  background: linear-gradient(135deg, #A16207 0%, #D4AF37 35%, #FDE047 50%, #D4AF37 65%, #A16207 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: kasavu-shine 5s ease-in-out infinite;
+}
+
+@keyframes kasavu-shine {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* Kasavu Gold Border Glow */
+.kasavu-glow-card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1.5px solid rgba(212, 175, 55, 0.4);
+  box-shadow: 0 16px 40px rgba(6, 78, 59, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.8) inset;
+  transition: all var(--transition-normal);
+}
+
+.kasavu-glow-card:hover {
+  border-color: rgba(212, 175, 55, 0.75);
+  box-shadow: 0 22px 50px rgba(6, 78, 59, 0.14), 0 0 24px rgba(212, 175, 55, 0.25);
+}
+
+/* Primary CTA Button Hover Lift + Arrow Forward */
+.btn-primary-onam {
+  background: linear-gradient(135deg, #064E3B 0%, #022C22 100%);
+  border: 1.5px solid #D4AF37;
+  color: #FFFDF5;
+  box-shadow: 0 8px 22px rgba(6, 78, 59, 0.32);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+}
+
+.btn-primary-onam:hover {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 14px 32px rgba(6, 78, 59, 0.4), 0 0 20px rgba(212, 175, 55, 0.35);
+}
+
+.btn-primary-onam:hover .btn-arrow-icon {
+  transform: translateX(4px);
+}
+
+.btn-arrow-icon {
+  transition: transform 0.2s ease;
+}
+
+/* Festival Strip Marquee Shimmer */
+@keyframes ticker-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.festival-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 28s linear infinite;
+}
+
+.festival-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Traveling Route Line Pulse */
+@keyframes travel-pulse {
+  0% { transform: translateX(-10%); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+
+.travel-pulse-indicator {
+  animation: travel-pulse 2.2s ease-in-out infinite;
+}
+
+/* 3D Physical Card Tilt */
+.card-tilt-3d {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease, border-color 0.25s ease;
+  will-change: transform;
+  transform-style: preserve-3d;
+}
+
+.card-tilt-3d:hover {
+  transform: translateY(-8px) scale(1.02);
+  box-shadow: 0 20px 48px rgba(6, 78, 59, 0.12), 0 0 20px rgba(212, 175, 55, 0.15);
+}
+
+/* Road Dash Animation */
+@keyframes road-dash {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -40; }
+}
+
+.animated-road-dash {
+  stroke-dasharray: 10 10;
+  animation: road-dash 1.2s linear infinite;
+}
+
+/* Bus Gentle Ride Vibration & Sway */
+@keyframes bus-chassis {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-1.5px) rotate(0.15deg); }
+  50% { transform: translateY(0.5px) rotate(-0.1deg); }
+  75% { transform: translateY(-1px) rotate(0.1deg); }
+}
+
+.bus-vibration {
+  animation: bus-chassis 2.4s ease-in-out infinite;
+}
+
+/* Wheel Rotation */
+@keyframes wheel-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animated-wheel {
+  animation: wheel-spin 1.4s linear infinite;
+  transform-origin: center center;
+}
+
+/* Volumetric Headlight Pulse */
+@keyframes headlight-glow {
+  0%, 100% { opacity: 0.85; filter: drop-shadow(0 0 18px rgba(255, 240, 160, 0.8)); }
+  50% { opacity: 0.98; filter: drop-shadow(0 0 28px rgba(255, 248, 190, 0.95)); }
+}
+
+.headlight-pulse {
+  animation: headlight-glow 3s ease-in-out infinite;
+}
+
+/* Firefly Floating */
+@keyframes firefly-drift {
+  0%, 100% {
+    transform: translate(0, 0) scale(0.8);
+    opacity: 0.3;
+  }
+  33% {
+    transform: translate(12px, -18px) scale(1.2);
+    opacity: 0.9;
+  }
+  66% {
+    transform: translate(-10px, -30px) scale(1);
+    opacity: 0.6;
+  }
+}
+
+.floating-firefly {
+  animation: firefly-drift 6s ease-in-out infinite;
+}
+
+/* Tree Sway */
+@keyframes tree-sway-subtle {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(1.8deg); }
+}
+
+.coconut-sway {
+  animation: tree-sway-subtle 7s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+/* Nilavilakku Flame Flicker */
+@keyframes flame-flicker {
+  0%, 100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 10px #F97316); }
+  25% { transform: scale(1.08, 0.94) translateY(-1px); filter: drop-shadow(0 0 14px #FACC15); }
+  50% { transform: scale(0.95, 1.05) translateY(1px); filter: drop-shadow(0 0 8px #EA580C); }
+  75% { transform: scale(1.04, 0.98) translateY(-0.5px); filter: drop-shadow(0 0 12px #FDE047); }
+}
+
+.nilavilakku-flame {
+  animation: flame-flicker 1.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+/* Keyframes */
+@keyframes tvn-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tvn-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tvn-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes tvn-pulse-glow {
+  0%, 100% { box-shadow: 0 0 15px rgba(201, 162, 39, 0.2); }
+  50% { box-shadow: 0 0 30px rgba(201, 162, 39, 0.45); }
+}
+
+@keyframes tvn-fade-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tvn-scale-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tvn-toast-in {
+  from { opacity: 0; transform: translate(-50%, 20px) scale(0.95); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+/* Responsive Utilities */
+.tvn-mobile-only {
+  display: none !important;
+}
+
+.tvn-desktop-only {
+  display: block;
+}
+
+@media (max-width: 980px) {
+  .tvn-hero-grid {
+    grid-template-columns: 1fr !important;
+    gap: 36px !important;
+  }
+  .tvn-hero-visual-col {
+    order: 2 !important;
+  }
+  .tvn-hero-text-col {
+    order: 1 !important;
+    text-align: center !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .tvn-desktop-nav, .tvn-desktop-only {
+    display: none !important;
+  }
+  .tvn-mobile-only {
+    display: flex !important;
+  }
+  .tvn-results-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .tvn-seats-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Print Styles for Tickets */
+@media print {
+  body {
+    background: #fff !important;
+    background-image: none !important;
+  }
+  .no-print, nav, footer, .tvn-toast {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .ticket-card-print {
+    box-shadow: none !important;
+    border: 2px solid #000 !important;
+    page-break-inside: avoid;
+  }
+}
