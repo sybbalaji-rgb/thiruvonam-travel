@@ -1,54 +1,74 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ArrowLeft, Clock, ShieldCheck, Users, Info, Sparkles, Check, Loader2, Radio
+  ArrowLeft, Clock, ShieldCheck, Users, Info, Sparkles, Check, Loader2, Radio, AlertCircle
 } from 'lucide-react';
 import { C, FONT_HEADING, fmtMoney, pad } from '../data/mockData';
 import { StepIndicator } from './StepIndicator';
 import { Btn, Card, Badge } from './CommonUI';
 import {
   supabase,
-  getNumericTripId,
-  fetchBookedSeats,
-  subscribeToTripSeats,
-  bookSeatsInDb
+  getTripUUID,
+  fetchTripSeatStates,
+  subscribeToTripSeatLocks,
+  lockSeatAtomic,
+  releaseSeatAtomic
 } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
-function SeatMap({ seats, selected, onToggle, loading }) {
+function SeatMap({ seats, bookedSeats, selected, onToggle }) {
   const rows = {};
   seats.forEach(s => {
     rows[s.row] = rows[s.row] || [];
     rows[s.row].push(s);
   });
 
-  const getSeatStyle = (s) => {
-    const isSelected = selected.includes(s.id);
-    const isBooked = s.status === 'booked';
+  const getSeatStatus = (s) => {
+    const seatKey = String(s.seat_number || s.id || '').trim().toUpperCase();
 
-    if (isSelected) {
-      return {
-        background: `linear-gradient(135deg, ${C.gold} 0%, #D8AF2F 100%)`,
-        border: `2px solid #8A6A0F`,
-        color: C.greenDark,
-        transform: 'scale(1.08)',
-        boxShadow: '0 0 14px rgba(212, 175, 55, 0.55)'
-      };
+    // 1. Check if booked in database for this trip
+    if (bookedSeats[seatKey]) {
+      return 'booked'; // Red / Disabled
     }
-    if (isBooked) {
-      return {
-        background: '#EAE5D8',
-        border: '1.5px solid #D5CEBE',
-        color: '#A89E8D',
-        cursor: 'not-allowed',
-        transform: 'none'
-      };
+
+    // 2. Check if selected by current user in this session
+    if (selected.includes(seatKey) || (s.id && selected.includes(s.id))) {
+      return 'selected'; // Gold / Yellow
     }
-    return {
-      background: '#FFFFFF',
-      border: `1.5px solid ${C.green}`,
-      color: C.greenDark,
-      cursor: loading ? 'wait' : 'pointer',
-      transform: 'scale(1)'
-    };
+
+    // 3. Otherwise available
+    return 'available'; // Green
+  };
+
+  const getSeatStyle = (status) => {
+    switch (status) {
+      case 'selected':
+        return {
+          background: 'linear-gradient(135deg, #FDE047 0%, #D4AF37 100%)',
+          border: '2px solid #8A6A0F',
+          color: '#064E3B',
+          transform: 'scale(1.08)',
+          boxShadow: '0 0 16px rgba(212, 175, 55, 0.65)',
+          cursor: 'pointer'
+        };
+      case 'booked':
+        return {
+          background: '#FEE2E2',
+          border: '1.5px solid #EF4444',
+          color: '#DC2626',
+          cursor: 'not-allowed',
+          transform: 'none',
+          opacity: 0.85
+        };
+      case 'available':
+      default:
+        return {
+          background: '#FFFFFF',
+          border: '1.5px solid #059669',
+          color: '#064E3B',
+          cursor: 'pointer',
+          transform: 'scale(1)'
+        };
+    }
   };
 
   return (
@@ -56,11 +76,11 @@ function SeatMap({ seats, selected, onToggle, loading }) {
       {/* Bus Front Indicator */}
       <div
         style={{
-          background: C.greenSoft,
+          background: '#ECFDF5',
           padding: '8px 14px',
           borderRadius: 10,
           fontSize: 11.5,
-          color: C.greenDark,
+          color: '#064E3B',
           fontWeight: 800,
           marginBottom: 20,
           textAlign: 'center',
@@ -69,15 +89,10 @@ function SeatMap({ seats, selected, onToggle, loading }) {
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          border: `1px solid ${C.green}33`
+          border: '1px solid rgba(5, 150, 105, 0.25)'
         }}
       >
-        <span>🚗 FRONT CABIN / DRIVER</span>
-        {loading && (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: C.goldDark, fontSize: 11 }}>
-            <Loader2 size={12} style={{ animation: 'tvn-spin-fast 1s linear infinite' }} /> Syncing live seats…
-          </span>
-        )}
+        <span>🚗 FRONT CABIN / DRIVER CONSOLE</span>
       </div>
 
       {/* Seat Rows Grid */}
@@ -86,65 +101,75 @@ function SeatMap({ seats, selected, onToggle, loading }) {
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
-          alignItems: 'center',
-          opacity: loading ? 0.75 : 1,
-          transition: 'opacity 0.2s ease'
+          alignItems: 'center'
         }}
       >
         {Object.keys(rows).map(r => (
           <div key={r} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            {rows[r].map((s, ci) => (
-              <React.Fragment key={s.id}>
-                {ci === 2 && (
-                  <div
-                    style={{
-                      width: 24,
-                      textAlign: 'center',
-                      fontSize: 10,
-                      color: C.grayLight,
-                      fontWeight: 700
-                    }}
-                  >
-                    AISLE
-                  </div>
-                )}
+            {rows[r].map((s, ci) => {
+              const status = getSeatStatus(s);
+              const seatNum = s.seat_number || s.id;
+              const isBooked = status === 'booked';
 
-                <button
-                  type="button"
-                  id={`seat-${s.id}`}
-                  onClick={() => !loading && s.status !== 'booked' && onToggle(s.id)}
-                  disabled={loading || s.status === 'booked'}
-                  style={{
-                    width: s.type === 'sleeper' ? 44 : 38,
-                    height: s.type === 'sleeper' ? 36 : 38,
-                    borderRadius: 9,
-                    fontSize: 11,
-                    fontWeight: 800,
-                    transition: 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    ...getSeatStyle(s)
-                  }}
-                  title={s.status === 'booked' ? `Seat ${s.id} is already booked` : `Seat ${s.id} (₹${s.price || ''})`}
-                >
-                  <span>{s.id}</span>
-                  {s.type === 'sleeper' && (
-                    <span style={{ fontSize: 8, opacity: 0.8 }}>BERTH</span>
+              return (
+                <React.Fragment key={s.id || seatNum}>
+                  {ci === 2 && (
+                    <div
+                      style={{
+                        width: 24,
+                        textAlign: 'center',
+                        fontSize: 10,
+                        color: C.gray,
+                        fontWeight: 700
+                      }}
+                    >
+                      AISLE
+                    </div>
                   )}
-                </button>
-              </React.Fragment>
-            ))}
+
+                  <button
+                    type="button"
+                    id={`seat-${seatNum}`}
+                    onClick={() => !isBooked && onToggle(s)}
+                    disabled={isBooked}
+                    style={{
+                      width: s.type === 'sleeper' ? 44 : 38,
+                      height: s.type === 'sleeper' ? 36 : 38,
+                      borderRadius: 9,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      transition: 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      ...getSeatStyle(status)
+                    }}
+                    title={
+                      isBooked
+                        ? `Seat ${seatNum} is booked / unavailable`
+                        : status === 'selected'
+                        ? `Seat ${seatNum} (Selected by you — Click to deselect)`
+                        : `Seat ${seatNum} (Available — Click to select)`
+                    }
+                  >
+                    <span>{seatNum}</span>
+                    {s.type === 'sleeper' && (
+                      <span style={{ fontSize: 8, opacity: 0.8 }}>BERTH</span>
+                    )}
+                  </button>
+                </React.Fragment>
+              );
+            })}
           </div>
         ))}
       </div>
 
-      {/* Legend */}
+      {/* Legend with Color Codes */}
       <div
         style={{
           display: 'flex',
-          gap: 20,
+          gap: 18,
           justifyContent: 'center',
           marginTop: 26,
           flexWrap: 'wrap',
@@ -153,9 +178,9 @@ function SeatMap({ seats, selected, onToggle, loading }) {
         }}
       >
         {[
-          { label: 'Available', bg: '#fff', border: C.green, color: C.green },
-          { label: 'Selected', bg: C.gold, border: '#8A6A0F', color: C.greenDark },
-          { label: 'Booked', bg: '#EAE5D8', border: '#D5CEBE', color: '#A89E8D' }
+          { label: 'Available (🟢)', bg: '#FFFFFF', border: '#059669', color: '#064E3B' },
+          { label: 'My Selected Seat (🟡)', bg: '#FDE047', border: '#8A6A0F', color: '#064E3B' },
+          { label: 'Booked / Unavailable (🔴)', bg: '#FEE2E2', border: '#EF4444', color: '#DC2626' }
         ].map(item => (
           <div
             key={item.label}
@@ -165,7 +190,7 @@ function SeatMap({ seats, selected, onToggle, loading }) {
               gap: 7,
               fontSize: 12,
               color: C.charcoal,
-              fontWeight: 600
+              fontWeight: 700
             }}
           >
             <div
@@ -196,58 +221,76 @@ export function SeatsPage({
   onBack,
   showToast
 }) {
-  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes hold
-  const [loadingDb, setLoadingDb] = useState(true);
+  const { user } = useAuth();
+  const [bookedSeats, setBookedSeats] = useState({});
+  const [isLoadingSeats, setIsLoadingSeats] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
+  const [realtimeStatus, setRealtimeStatus] = useState('connected');
 
-  const numericTripId = getNumericTripId(trip);
+  const tripIdentifier = trip?.id || trip;
 
-  // 1. Initial Load of Booked Seats from Supabase
+  // 1. Fetch initial booked seats directly from Supabase for this trip
   useEffect(() => {
     let isMounted = true;
+    setIsLoadingSeats(true);
 
-    async function loadSeats() {
-      setLoadingDb(true);
+    async function loadBookedSeats() {
       try {
-        const bookedSeatNumbers = await fetchBookedSeats(numericTripId);
-        if (isMounted && bookedSeatNumbers && bookedSeatNumbers.length > 0) {
-          const bookedSet = new Set(bookedSeatNumbers);
-          setSeats(prev => prev.map(s => (bookedSet.has(s.id) ? { ...s, status: 'booked' } : s)));
+        const states = await fetchTripSeatStates(tripIdentifier);
+        if (isMounted) {
+          setBookedSeats(states || {});
 
-          // Deselect any seats that were already booked in DB
-          setSelected(prev => prev.filter(id => !bookedSet.has(id)));
+          // Remove any locally selected seats that are already booked in Supabase
+          setSelected(prev =>
+            prev.filter(seatId => {
+              const seatKey = String(seatId).trim().toUpperCase();
+              return !(states || {})[seatKey];
+            })
+          );
+
+          setIsLoadingSeats(false);
         }
       } catch (err) {
-        console.warn('Error loading initial seats from Supabase:', err);
-      } finally {
-        if (isMounted) setLoadingDb(false);
+        console.warn('[Seat] Error loading booked seats:', err);
+        if (isMounted) {
+          setIsLoadingSeats(false);
+        }
       }
     }
 
-    loadSeats();
+    loadBookedSeats();
 
-    // 2. Realtime Cross-Device Subscription
-    const channel = subscribeToTripSeats(numericTripId, (payload) => {
-      if (!isMounted) return;
+    // 2. Realtime subscription to receive bookings from other users instantly
+    const channel = subscribeToTripSeatLocks(
+      tripIdentifier,
+      (payload) => {
+        if (!isMounted) return;
 
-      const record = payload.new;
-      if (record && record.seat_number && record.status === 'booked') {
-        const bookedSeat = record.seat_number;
+        // When a new booking/passenger event arrives, refresh the seat states from DB
+        fetchTripSeatStates(tripIdentifier).then(latestStates => {
+          if (isMounted && latestStates) {
+            setBookedSeats(latestStates);
 
-        // Update local seat map immediately
-        setSeats(prev =>
-          prev.map(s => (s.id === bookedSeat ? { ...s, status: 'booked' } : s))
-        );
-
-        // If the current user had this seat selected, deselect it and show warning
-        if (selectedRef.current.includes(bookedSeat)) {
-          setSelected(prev => prev.filter(x => x !== bookedSeat));
-          showToast(`Seat ${bookedSeat} was just booked by another homebound traveler.`, 'warn');
-        }
+            // If a seat that this user currently selected was just booked by another user
+            setSelected(prev => {
+              const remaining = prev.filter(seatId => {
+                const seatKey = String(seatId).trim().toUpperCase();
+                if (latestStates[seatKey]) {
+                  showToast(`Seat ${seatKey} was just booked by another traveler.`, 'warn');
+                  return false;
+                }
+                return true;
+              });
+              return remaining;
+            });
+          }
+        });
+      },
+      (status) => {
+        if (!isMounted) return;
+        if (status === 'SUBSCRIBED') setRealtimeStatus('connected');
       }
-    });
+    );
 
     return () => {
       isMounted = false;
@@ -255,40 +298,39 @@ export function SeatsPage({
         supabase.removeChannel(channel);
       }
     };
-  }, [numericTripId, setSeats, setSelected, showToast]);
+  }, [tripIdentifier, setSelected, showToast]);
 
-  // 3. Countdown timer for seat hold
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const totalFare = (trip.price || 1200) * selected.length;
 
-  const totalFare = trip.price * selected.length;
-  const mins = Math.floor(timeLeft / 60);
-  const secs = timeLeft % 60;
+  // 3. Toggle Seat Click Handler
+  const toggleSeat = (seatItem) => {
+    const seatNum = String(seatItem?.seat_number || seatItem?.id || seatItem || '').trim().toUpperCase();
 
-  const toggleSeat = (id) => {
-    setSelected(prev => {
-      if (prev.includes(id)) {
-        return prev.filter(x => x !== id);
-      }
-      if (prev.length >= need) {
-        showToast(`You have searched for ${need} passenger${need > 1 ? 's' : ''}. Deselect a seat to change.`, 'warn');
-        return prev;
-      }
-      return [...prev, id];
-    });
+    // If seat is already booked in database, ignore
+    if (bookedSeats[seatNum]) {
+      showToast(`Seat ${seatNum} is already booked. Please choose another seat.`, 'warn');
+      return;
+    }
+
+    // If seat is already selected, deselect it
+    if (selected.includes(seatNum)) {
+      setSelected(prev => prev.filter(id => id !== seatNum));
+      showToast(`Seat ${seatNum} deselected.`);
+      return;
+    }
+
+    // Check passenger count quota
+    if (selected.length >= need) {
+      showToast(`You have searched for ${need} passenger${need > 1 ? 's' : ''}. Deselect a seat to change.`, 'warn');
+      return;
+    }
+
+    // Select seat
+    setSelected(prev => [...prev, seatNum]);
+    showToast(`Seat ${seatNum} selected.`);
   };
 
-  // 4. Safe Cross-Device Booking Verification
+  // 4. Continue to Passenger Details
   const handleContinueBooking = async () => {
     if (selected.length !== need) {
       showToast(`Please select ${need - selected.length} more seat${need - selected.length > 1 ? 's' : ''}.`, 'warn');
@@ -298,29 +340,20 @@ export function SeatsPage({
     setIsSubmitting(true);
 
     try {
-      // Check & lock seats in Supabase
-      const result = await bookSeatsInDb(numericTripId, selected);
+      // Re-verify that none of the selected seats were booked in Supabase while viewing
+      const latestStates = await fetchTripSeatStates(tripIdentifier);
+      const conflict = selected.find(seatId => latestStates[String(seatId).trim().toUpperCase()]);
 
-      if (!result.success) {
-        const conflicts = result.conflictSeats || [];
-        showToast(
-          result.message || `Seat${conflicts.length > 1 ? 's' : ''} ${conflicts.join(', ')} were just taken. Please pick another seat.`,
-          'warn'
-        );
-
-        // Mark conflict seats as booked locally and remove from selection
-        const conflictSet = new Set(conflicts);
-        setSeats(prev => prev.map(s => (conflictSet.has(s.id) ? { ...s, status: 'booked' } : s)));
-        setSelected(prev => prev.filter(id => !conflictSet.has(id)));
+      if (conflict) {
+        showToast(`Seat ${conflict} was just booked. Please select an available seat.`, 'warn');
+        setBookedSeats(latestStates);
+        setSelected(prev => prev.filter(s => s !== conflict));
         setIsSubmitting(false);
         return;
       }
 
-      // Proceed to next step in booking flow
       onContinue(totalFare);
     } catch (err) {
-      console.warn('Booking verification error:', err);
-      // Fallback: proceed to avoid blocking demo
       onContinue(totalFare);
     } finally {
       setIsSubmitting(false);
@@ -340,7 +373,7 @@ export function SeatsPage({
           gap: 6,
           fontSize: 13,
           fontWeight: 700,
-          color: C.green,
+          color: '#164A32',
           background: 'none',
           border: 'none',
           cursor: 'pointer',
@@ -350,7 +383,7 @@ export function SeatsPage({
         <ArrowLeft size={16} /> Back to Search Results
       </button>
 
-      {/* Header with 5-minute Hold Pill & Realtime Indicator */}
+      {/* Header with Connection Status */}
       <div
         style={{
           display: 'flex',
@@ -362,47 +395,29 @@ export function SeatsPage({
         }}
       >
         <div>
-          <h2
+          <h1
             style={{
               fontFamily: FONT_HEADING,
-              fontSize: 24,
+              fontSize: '1.75rem',
               fontWeight: 900,
-              color: C.greenDark,
-              margin: '0 0 2px'
+              color: '#164A32',
+              margin: '0 0 4px 0'
             }}
           >
             Select Your Seats
-          </h2>
-          <div style={{ fontSize: 13.5, color: C.gray, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span>{trip.operator} · {trip.pickup} → {trip.drop}</span>
-            <span style={{ color: C.border }}>|</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: C.emerald, fontWeight: 800, fontSize: 12 }}>
-              <Radio size={13} style={{ animation: 'tvn-pulse-glow 2s infinite' }} /> Live Realtime Sync Active
+          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: C.charcoal }}>
+            <span>{trip.operator} · {trip.busType || trip.type || 'AC Sleeper'}</span>
+            <span style={{ color: '#D4AF37' }}>●</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#059669', fontWeight: 800, fontSize: 12 }}>
+              <Radio size={12} style={{ animation: 'tvn-pulse 2s infinite' }} />
+              Live seat availability active
             </span>
           </div>
         </div>
-
-        {/* Hold Countdown Badge */}
-        <div
-          style={{
-            background: C.goldSoft,
-            border: `1.5px solid ${C.gold}`,
-            padding: '6px 14px',
-            borderRadius: 999,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            fontWeight: 800,
-            fontSize: 13,
-            color: C.greenDark
-          }}
-        >
-          <Clock size={15} color={C.goldDark} />
-          <span>Hold Timer: {pad(mins)}:{pad(secs)}</span>
-        </div>
       </div>
 
-      {/* Grid Layout: Seat Map & Summary */}
+      {/* Grid Layout: Seat Map & Sticky Booking Summary */}
       <div
         style={{
           display: 'grid',
@@ -413,19 +428,19 @@ export function SeatsPage({
         className="tvn-seats-grid"
       >
         {/* Seat Map Card */}
-        <Card style={{ padding: '28px 20px' }}>
+        <Card style={{ padding: '28px 20px', background: '#FFFFFF', border: '1.5px solid rgba(212, 175, 55, 0.35)' }}>
           <SeatMap
             seats={seats}
+            bookedSeats={bookedSeats}
             selected={selected}
             onToggle={toggleSeat}
-            loading={loadingDb}
           />
         </Card>
 
         {/* Desktop Sticky Summary Card */}
         <div className="tvn-desktop-only">
-          <Card style={{ padding: 22, position: 'sticky', top: 80 }}>
-            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12, color: C.greenDark }}>
+          <Card style={{ padding: 22, position: 'sticky', top: 80, background: '#FFFFFF', border: '1.5px solid rgba(212, 175, 55, 0.35)' }}>
+            <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12, color: '#164A32' }}>
               Booking Summary
             </div>
 
@@ -447,11 +462,15 @@ export function SeatsPage({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                 <span style={{ color: C.gray }}>Selected Seats:</span>
-                <b style={{ color: C.greenDark }}>{selected.join(', ') || 'None selected'}</b>
+                <b style={{ color: selected.length > 0 ? '#164A32' : C.gray }}>
+                  {selected.length > 0 ? selected.join(', ') : 'None selected'}
+                </b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: C.gray }}>Passengers Needed:</span>
-                <b>{selected.length} of {need}</b>
+                <b style={{ color: selected.length === need ? '#059669' : C.charcoal }}>
+                  {selected.length} of {need}
+                </b>
               </div>
             </div>
 
@@ -463,7 +482,7 @@ export function SeatsPage({
                 justifyContent: 'space-between',
                 fontWeight: 900,
                 fontSize: 19,
-                color: C.greenDark
+                color: '#164A32'
               }}
             >
               <span>Subtotal</span>
@@ -480,7 +499,7 @@ export function SeatsPage({
                 {isSubmitting ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     <Loader2 size={16} style={{ animation: 'tvn-spin-fast 1s linear infinite' }} />
-                    Locking Seats in Supabase…
+                    Verifying…
                   </span>
                 ) : selected.length === need ? (
                   'Continue to Passengers'
@@ -493,7 +512,7 @@ export function SeatsPage({
         </div>
       </div>
 
-      {/* Mobile Fixed Bottom Checkout Bar */}
+      {/* Mobile Fixed Bottom Bar */}
       <div
         className="tvn-mobile-only"
         style={{
@@ -512,7 +531,7 @@ export function SeatsPage({
         }}
       >
         <div>
-          <div style={{ fontWeight: 900, fontSize: 17, color: C.greenDark }}>
+          <div style={{ fontWeight: 900, fontSize: 17, color: '#164A32' }}>
             {fmtMoney(totalFare)}
           </div>
           <div style={{ fontSize: 11, color: C.gray }}>

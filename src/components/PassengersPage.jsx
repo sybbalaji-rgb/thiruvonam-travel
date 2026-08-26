@@ -165,7 +165,7 @@ export function PassengersPage({
                   <input
                     id={`passenger-name-${i}`}
                     style={inputStyle}
-                    placeholder="e.g. Aparna Krishnan"
+                    placeholder="Passenger full name"
                     value={p.name}
                     onChange={e => updatePassenger(i, 'name', e.target.value)}
                   />

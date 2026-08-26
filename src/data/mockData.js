@@ -284,27 +284,23 @@ export function generateTrips(from, to, dateStr) {
 }
 
 export function seatLayout(tripId) {
-  const seed = hashStr(tripId || 'trip-default');
   const rows = 10;
   const cols = ['A', 'B', 'C', 'D'];
   const seats = [];
-  let i = 0;
 
   for (let r = 1; r <= rows; r++) {
     for (let c = 0; c < cols.length; c++) {
-      i++;
-      const id = `${r}${cols[c]}`;
+      const seatNumber = `${r}${cols[c]}`;
       const isSleeper = (r > 6);
       const isWindow = (cols[c] === 'A' || cols[c] === 'D');
-      const booked = seededRand(seed + i * 3.1) < 0.32;
       seats.push({
-        id,
+        id: seatNumber,
+        seat_number: seatNumber,
         row: r,
         col: c,
         colLetter: cols[c],
         type: isSleeper ? 'sleeper' : 'seater',
-        isWindow,
-        status: booked ? 'booked' : 'available'
+        isWindow
       });
     }
   }
@@ -345,45 +341,6 @@ export const INITIAL_GROUPS = [
   }
 ];
 
-export const INITIAL_SAVED_TRAVELERS = [
-  { id: 't1', name: 'Aparna Krishnan', age: 26, gender: 'Female', phone: '9876543210' },
-  { id: 't2', name: 'Gopika Anilkumar', age: 24, gender: 'Female', phone: '9845012345' },
-  { id: 't3', name: 'Vishnu Mohan', age: 29, gender: 'Male', phone: '9741234567' },
-];
+export const INITIAL_SAVED_TRAVELERS = [];
 
-export const INITIAL_PAST_BOOKINGS = [
-  {
-    id: 'TVN-92841',
-    search: { from: 'Bengaluru', to: 'Kochi', date: '2025-08-30' },
-    trip: {
-      operator: 'KSRTC Swift Garuda Premium A/C',
-      mode: 'bus',
-      depTime: '21:00',
-      arrTime: '06:30',
-      pickup: 'Silk Board',
-      drop: 'Vytilla Mobility Hub Kochi'
-    },
-    selectedSeats: ['12A', '12B'],
-    passengers: [{ name: 'Aparna Krishnan' }, { name: 'Gopika Anilkumar' }],
-    pickup: 'Silk Board',
-    grand: 2840,
-    status: 'Completed'
-  },
-  {
-    id: 'TVN-87102',
-    search: { from: 'Chennai', to: 'Thrissur', date: '2025-08-28' },
-    trip: {
-      operator: 'Venad Special Express',
-      mode: 'train',
-      depTime: '19:30',
-      arrTime: '05:45',
-      pickup: 'Chennai Central',
-      drop: 'Thrissur Railway Station'
-    },
-    selectedSeats: ['B4-21'],
-    passengers: [{ name: 'Aparna Krishnan' }],
-    pickup: 'Chennai Central',
-    grand: 890,
-    status: 'Completed'
-  }
-];
+export const INITIAL_PAST_BOOKINGS = [];

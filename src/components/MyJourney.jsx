@@ -6,7 +6,8 @@ import {
 import { C, FONT_HEADING, pad } from '../data/mockData';
 import { Pookalam } from './Pookalam';
 import { Card, Btn, Badge } from './CommonUI';
-import { supabase } from '../lib/supabase';
+import { supabase, fetchUserBookings, cancelBookingInDb } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 export const STATUS_STEPS = [
   'Booking Confirmed',
@@ -71,19 +72,49 @@ export function MyJourney({
   showToast,
   go
 }) {
+  const { user } = useAuth();
   const [fetchedBooking, setFetchedBooking] = useState(null);
   const [lookupCode, setLookupCode] = useState('');
   const [isSearching, setIsSearching] = useState(false);
 
-  // Auto-check for stored booking in localStorage if active booking is null
+  // Auto-fetch user bookings from Supabase
   useEffect(() => {
-    if (!booking && !fetchedBooking) {
-      const savedCode = localStorage.getItem('TVN_LAST_BOOKING_CODE');
-      if (savedCode) {
-        searchSupabaseBooking(savedCode, true);
+    let isMounted = true;
+
+    async function loadUserJourney() {
+      if (!booking && user) {
+        const userBookings = await fetchUserBookings(user.id || user.email);
+        if (isMounted && userBookings && userBookings.length > 0) {
+          const latest = userBookings[0];
+          setFetchedBooking({
+            id: latest.booking_reference || latest.booking_code,
+            search: {
+              from: latest.route_from || 'Bengaluru',
+              to: latest.route_to || 'Kochi',
+              date: latest.travel_date || '2026-08-26'
+            },
+            trip: {
+              operator: latest.carrier_name || 'KSRTC Swift Garuda Maharaja AC',
+              depTime: '20:30',
+              arrTime: '06:00',
+              pickup: latest.pickup_point || 'Silk Board Hub'
+            },
+            selectedSeats: Array.isArray(latest.selected_seats) ? latest.selected_seats : [latest.selected_seats || '4D'],
+            passengers: [{ name: latest.customer_name || user.name || 'Traveler', phone: latest.customer_phone }],
+            pickup: latest.pickup_point || 'Silk Board Hub',
+            total: latest.total_amount,
+            status: latest.booking_status
+          });
+        }
       }
     }
-  }, [booking, fetchedBooking]);
+
+    loadUserJourney();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [booking, user]);
 
   const searchSupabaseBooking = async (codeToSearch, isAuto = false) => {
     const code = (codeToSearch || lookupCode || '').trim().toUpperCase();
@@ -97,8 +128,8 @@ export function MyJourney({
       const { data: bData, error } = await supabase
         .from('bookings')
         .select('*')
-        .eq('booking_code', code)
-        .single();
+        .or(`booking_reference.eq.${code},booking_code.eq.${code}`)
+        .maybeSingle();
 
       if (error || !bData) {
         if (!isAuto) showToast('No booking found with this reference code.', 'warn');
@@ -106,14 +137,8 @@ export function MyJourney({
         return;
       }
 
-      // Fetch passenger records for this booking
-      const { data: pData } = await supabase
-        .from('passengers')
-        .select('*')
-        .eq('booking_id', bData.id);
-
       const resolvedBooking = {
-        id: bData.booking_code,
+        id: bData.booking_reference || bData.booking_code,
         search: {
           from: bData.route_from || 'Bengaluru',
           to: bData.route_to || 'Kochi',
@@ -121,14 +146,14 @@ export function MyJourney({
         },
         trip: {
           operator: bData.carrier_name || 'KSRTC Swift Premium',
-          depTime: '10:30 PM',
-          arrTime: '07:15 AM',
+          depTime: '20:30',
+          arrTime: '06:00',
           pickup: bData.pickup_point || 'Silk Board Hub'
         },
-        selectedSeats: bData.selected_seats || [],
-        passengers: pData || [{ name: bData.customer_name || 'Traveler' }],
+        selectedSeats: Array.isArray(bData.selected_seats) ? bData.selected_seats : [bData.selected_seats || '4D'],
+        passengers: [{ name: bData.customer_name || 'Traveler' }],
         pickup: bData.pickup_point || 'Silk Board Hub',
-        total: bData.total_amount || 1250,
+        total: bData.total_amount || 1350,
         status: bData.booking_status || 'Confirmed'
       };
 
@@ -176,7 +201,7 @@ export function MyJourney({
               fontWeight: 700,
               outline: 'none'
             }}
-            placeholder="e.g. TVN-8X9Y2"
+            placeholder="e.g. ONM-2026-ABC123"
             value={lookupCode}
             onChange={e => setLookupCode(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && searchSupabaseBooking()}
@@ -195,7 +220,7 @@ export function MyJourney({
 
   // Departure target date calculation
   const travelDateStr = activeBooking.search?.date || '2026-08-26';
-  const depTimeStr = activeBooking.trip?.depTime || '21:00';
+  const depTimeStr = activeBooking.trip?.depTime || '20:30';
   const targetTime = new Date(`${travelDateStr}T${depTimeStr}:00`).getTime() || Date.now() + 86400000 * 2.5;
 
   const handleNextStatus = () => {
@@ -238,7 +263,7 @@ export function MyJourney({
           {activeBooking.search?.from} → {activeBooking.search?.to}
         </div>
         <div style={{ fontSize: 12.5, color: C.gray, marginTop: 2 }}>
-          {activeBooking.search?.date || 'Onam Special'} · Seats: <b>{activeBooking.selectedSeats?.join(', ') || '12A'}</b> · Hub: <b>{activeBooking.pickup}</b>
+          {activeBooking.search?.date || 'Onam Special'} · Seats: <b>{activeBooking.selectedSeats?.join(', ') || '4D'}</b> · Hub: <b>{activeBooking.pickup}</b>
         </div>
       </Card>
 
@@ -260,30 +285,30 @@ export function MyJourney({
 
             return (
               <React.Fragment key={s}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, position: 'relative' }}>
                   <div
                     style={{
-                      width: 24,
-                      height: 24,
+                      width: 32,
+                      height: 32,
                       borderRadius: '50%',
-                      background: isDone || isActive ? C.green : '#E8E2D2',
-                      color: '#fff',
+                      background: isDone ? C.green : isActive ? '#D4AF37' : '#F3F4F6',
+                      color: isDone || isActive ? '#fff' : C.gray,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 10,
                       fontWeight: 800,
-                      boxShadow: isActive ? '0 0 10px rgba(27,77,62,0.4)' : 'none',
-                      transition: 'all 0.2s ease'
+                      fontSize: 12,
+                      border: isActive ? '3px solid #164A32' : 'none',
+                      zIndex: 2
                     }}
                   >
-                    {isDone ? <Check size={12} strokeWidth={3} /> : idx + 1}
+                    {isDone ? <Check size={16} /> : idx + 1}
                   </div>
                   <div
                     style={{
-                      fontSize: 9.5,
-                      color: isActive ? C.greenDark : isDone ? C.charcoal : C.gray,
-                      fontWeight: isActive ? 800 : 500,
+                      fontSize: 10,
+                      fontWeight: isActive ? 800 : 600,
+                      color: isActive ? '#164A32' : C.gray,
                       marginTop: 6,
                       textAlign: 'center',
                       lineHeight: 1.2
@@ -296,11 +321,10 @@ export function MyJourney({
                 {idx < STATUS_STEPS.length - 1 && (
                   <div
                     style={{
-                      height: 3,
                       flex: 1,
-                      background: idx < statusIdx ? C.green : '#E8E2D2',
-                      marginBottom: 20,
-                      transition: 'background 0.3s ease'
+                      height: 3,
+                      background: idx < statusIdx ? C.green : '#E5E7EB',
+                      marginBottom: 16
                     }}
                   />
                 )}
@@ -309,78 +333,35 @@ export function MyJourney({
           })}
         </div>
 
-        {statusIdx < STATUS_STEPS.length - 1 && (
-          <div style={{ textAlign: 'center', marginTop: 14, borderTop: `1px solid ${C.borderSubtle}`, paddingTop: 14 }}>
-            <Btn
-              size="sm"
-              variant="subtle"
-              icon={RefreshCw}
-              onClick={handleNextStatus}
-            >
-              Advance to Next Status: {STATUS_STEPS[statusIdx + 1]}
-            </Btn>
-          </div>
-        )}
-      </Card>
-
-      {/* 3. Journey Route Progress Timeline */}
-      <Card style={{ padding: 20, marginBottom: 16 }}>
-        <div style={{ fontWeight: 800, fontSize: 14, color: C.greenDark, marginBottom: 12 }}>
-          Voyage Route Milestones
-        </div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: 12,
-            color: C.gray,
-            background: C.ivory,
-            padding: '12px 14px',
-            borderRadius: 10
-          }}
-        >
-          {['Departure Hub', 'Highway Express', 'Kerala Border (Walayar)', 'Home Destination'].map((m, i) => (
-            <React.Fragment key={i}>
-              <div style={{ fontWeight: 600, color: i === 0 ? C.greenDark : C.charcoal, textAlign: 'center' }}>
-                {m}
-              </div>
-              {i < 3 && <ArrowRight size={14} color={C.goldDark} />}
-            </React.Fragment>
-          ))}
-        </div>
-      </Card>
-
-      {/* 4. Action Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <Btn variant="ghost" icon={Ticket} onClick={onTicket}>
-          Digital Pass
-        </Btn>
-        <Btn variant="ghost" icon={MapPin} onClick={onPickup}>
-          Change Hub
-        </Btn>
-        <Btn
-          variant="ghost"
-          icon={UserPlus}
-          onClick={() => showToast('Companion tracking invitation link created.')}
-        >
-          Add Companion
-        </Btn>
-        <Btn
-          variant="ghost"
-          icon={Share2}
-          onClick={() => {
-            navigator.clipboard?.writeText(window.location.href);
-            showToast('Live tracking link copied to clipboard.');
-          }}
-        >
-          Share Live ETA
-        </Btn>
-        <div style={{ gridColumn: '1 / -1', marginTop: 4 }}>
-          <Btn full variant="danger" icon={Trash2} onClick={onCancel}>
-            Cancel Booking
+        <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14, marginTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontSize: 12, color: C.gray }}>
+            Simulate journey progress:
+          </span>
+          <Btn size="sm" variant="subtle" onClick={handleNextStatus} disabled={statusIdx >= STATUS_STEPS.length - 1}>
+            Advance Step ➔
           </Btn>
         </div>
+      </Card>
+
+      {/* 3. Action Buttons */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <Btn full variant="subtle" icon={Ticket} onClick={onTicket}>
+          View Boarding Pass
+        </Btn>
+        <Btn
+          full
+          variant="ghost"
+          icon={Trash2}
+          onClick={() => {
+            if (window.confirm('Are you sure you want to cancel this booking in Supabase?')) {
+              cancelBookingInDb(activeBooking.id, activeBooking.trip?.id, activeBooking.selectedSeats);
+              onCancel();
+            }
+          }}
+          style={{ color: C.error }}
+        >
+          Cancel Booking
+        </Btn>
       </div>
     </div>
   );

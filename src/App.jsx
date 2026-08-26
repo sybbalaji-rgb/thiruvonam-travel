@@ -20,7 +20,10 @@ import { MyJourney } from './components/MyJourney';
 import { GroupsPage } from './components/GroupsPage';
 import { ProfilePage } from './components/ProfilePage';
 import { AdminPage } from './components/AdminPage';
-import { saveBookingToDb } from './lib/supabase';
+import { LoginPage } from './components/LoginPage';
+import { EmailVerifiedPage } from './components/EmailVerifiedPage';
+import { supabase, createBookingInDb, cancelBookingInDb, fetchUserBookings, generateBookingRef, releaseSeatAtomic, getTripUUID } from './lib/supabase';
+import { AuthProvider, useAuth } from './context/AuthContext';
 
 /* Toast Notification Hook */
 function useToast() {
@@ -30,7 +33,7 @@ function useToast() {
   const showToast = (msg, tone = 'default') => {
     clearTimeout(timer.current);
     setToast({ msg, tone, key: Date.now() });
-    timer.current = setTimeout(() => setToast(null), 3000);
+    timer.current = setTimeout(() => setToast(null), 3500);
   };
 
   return [toast, showToast];
@@ -40,7 +43,7 @@ function useToast() {
 function ToastView({ toast }) {
   if (!toast) return null;
   const tones = {
-    default: C.green,
+    default: '#164A32',
     error: C.error,
     warn: C.warning
   };
@@ -66,7 +69,7 @@ function ToastView({ toast }) {
         alignItems: 'center',
         gap: 10,
         animation: 'tvn-toast-in 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
-        borderLeft: `5px solid ${tones[toast.tone] || C.green}`,
+        borderLeft: `5px solid ${tones[toast.tone] || '#164A32'}`,
         maxWidth: '92vw'
       }}
     >
@@ -90,7 +93,7 @@ function Footer({ go }) {
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
         <Pookalam size={58} spin speed={36} opacity={0.9} />
       </div>
-      <div style={{ fontFamily: FONT_HEADING, fontWeight: 900, fontSize: 18, color: C.greenDark, letterSpacing: 0.5 }}>
+      <div style={{ fontFamily: FONT_HEADING, fontWeight: 900, fontSize: 18, color: '#164A32', letterSpacing: 0.5 }}>
         THIRUVONAM
       </div>
       <div style={{ fontSize: 13.5, color: C.gray, marginTop: 4 }}>
@@ -104,26 +107,30 @@ function Footer({ go }) {
           justifyContent: 'center',
           marginTop: 18,
           fontSize: 12.5,
-          color: C.gray
+          color: C.gray,
+          flexWrap: 'wrap'
         }}
       >
         <span onClick={() => go('landing')} style={{ cursor: 'pointer', fontWeight: 600 }}>Home</span>
         <span>·</span>
         <span onClick={() => go('groups')} style={{ cursor: 'pointer', fontWeight: 600 }}>Travel Groups</span>
         <span>·</span>
-        <span onClick={() => go('profile')} style={{ cursor: 'pointer', fontWeight: 600 }}>My Profile</span>
+        <span onClick={() => go('myjourney')} style={{ cursor: 'pointer', fontWeight: 600 }}>My Journey</span>
         <span>·</span>
-        <span onClick={() => go('admin')} style={{ cursor: 'pointer', fontWeight: 600 }}>Fleet Admin</span>
+        <span onClick={() => go('profile')} style={{ cursor: 'pointer', fontWeight: 600 }}>My Profile</span>
       </div>
 
-      <div style={{ fontSize: 11, color: C.grayLight, marginTop: 18 }}>
+      <div style={{ fontSize: 11, color: C.gray, marginTop: 18 }}>
         Made with ♥ for the worldwide Malayalee community returning home to God's Own Country.
       </div>
     </footer>
   );
 }
 
-export default function App() {
+function MainApp() {
+  const { user, isAuthenticated, isAdmin, loading } = useAuth();
+
+  // Navigation View State
   const [view, setView] = useState('landing');
   const [notifOpen, setNotifOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -148,7 +155,7 @@ export default function App() {
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [seatSubtotal, setSeatSubtotal] = useState(0);
   const [passengers, setPassengers] = useState([]);
-  const [pickup, setPickup] = useState('Silk Board');
+  const [pickup, setPickup] = useState('Silk Board Hub');
 
   // Persistence State
   const [confirmedBooking, setConfirmedBooking] = useState(null);
@@ -156,17 +163,71 @@ export default function App() {
   const [statusIdx, setStatusIdx] = useState(0);
   const [groups, setGroups] = useState(INITIAL_GROUPS);
   const [profile, setProfile] = useState({
-    name: 'Aparna Krishnan',
-    email: 'aparna.krishnan@example.com',
-    phone: '9876543210',
-    homeTown: 'Ernakulam, Kerala'
+    name: user?.name || '',
+    email: user?.email || '',
+    phone: user?.phone || '',
+    homeTown: user?.homeTown || ''
   });
   const [savedTravelers, setSavedTravelers] = useState(INITIAL_SAVED_TRAVELERS);
   const [notifs, setNotifs] = useState(INITIAL_NOTIFICATIONS);
-  const [isAdmin, setIsAdmin] = useState(false);
 
-  // Router navigation helper
+  // Detect email confirmation redirect & verified parameter from URL
+  useEffect(() => {
+    const searchParams = window.location.search || '';
+    const hash = window.location.hash || '';
+
+    if (searchParams.includes('verified=true')) {
+      setView('email-verified');
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } else if (
+      hash.includes('access_token') ||
+      hash.includes('type=signup') ||
+      hash.includes('type=email_change') ||
+      searchParams.includes('type=signup')
+    ) {
+      showToast("Email confirmed! You're now logged in.");
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, document.title, window.location.pathname);
+      }
+    }
+  }, []);
+
+  // Sync profile when auth user updates
+  useEffect(() => {
+    if (user) {
+      setProfile({
+        name: user.name || user.email?.split('@')[0] || 'Traveler',
+        email: user.email || '',
+        phone: user.phone || '',
+        homeTown: user.homeTown || ''
+      });
+
+      // Load user's real bookings from Supabase
+      if (user.id) {
+        fetchUserBookings(user.id).then(bList => {
+          if (bList && Array.isArray(bList)) {
+            setPastBookings(bList);
+          }
+        }).catch(() => {});
+      }
+    }
+  }, [user]);
+
+  // Protected Navigation Helper
   const go = (targetView) => {
+    if (!isAuthenticated && targetView !== 'login' && targetView !== 'email-verified') {
+      setView('login');
+      return;
+    }
+
+    if (targetView === 'admin' && !isAdmin) {
+      showToast('Admin access required.', 'error');
+      setView('landing');
+      return;
+    }
+
     setView(targetView);
     setNotifOpen(false);
     setMenuOpen(false);
@@ -242,16 +303,17 @@ export default function App() {
     go('payment');
   };
 
-  // Payment Success
-  const handlePaymentSuccess = () => {
+  // Payment Success: Persist confirmed booking & upgrade seat locks to booked
+  const handlePaymentSuccess = async () => {
     const base = seatSubtotal;
     const taxes = Math.round(base * 0.05);
     const fee = 49;
     const grand = base + taxes + fee;
-    const bookingId = 'TVN-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+    const bookingRef = generateBookingRef();
 
     const newBooking = {
-      id: bookingId,
+      id: bookingRef,
+      booking_reference: bookingRef,
       search,
       trip: selectedTrip,
       selectedSeats,
@@ -261,19 +323,62 @@ export default function App() {
       taxes,
       fee,
       grand,
-      status: 'Confirmed'
+      status: 'Confirmed',
+      payment_status: 'Paid'
     };
 
     setConfirmedBooking(newBooking);
     setStatusIdx(0);
 
-    // Persist confirmed booking & passengers to Supabase
-    saveBookingToDb(newBooking).catch(err => console.warn('Supabase booking save error:', err));
-    try {
-      localStorage.setItem('TVN_LAST_BOOKING_CODE', bookingId);
-    } catch (e) {
-      // storage quota fallback
+    // Save into real Supabase database
+    const dbRes = await createBookingInDb({
+      bookingRef,
+      tripId: selectedTrip?.id,
+      userId: user?.id || null,
+      totalAmount: grand,
+      pickupPoint: pickup,
+      customerName: passengers[0]?.name || profile.name,
+      customerPhone: passengers[0]?.phone || profile.phone,
+      customerEmail: profile.email,
+      seatNumbers: selectedSeats,
+      passengers: passengers,
+      routeFrom: search.from || selectedTrip?.pickup || 'Bengaluru',
+      routeTo: search.to || selectedTrip?.drop || 'Kochi',
+      travelDate: search.date || '2026-08-26',
+      carrierName: selectedTrip?.operator || 'KSRTC Swift Garuda Maharaja AC'
+    });
+
+    if (!dbRes.success) {
+      console.warn('[Booking] Database record warning:', dbRes.error);
     }
+
+    // Send booking confirmation email via Supabase Edge Function (Resend API)
+    try {
+      if (supabase && (profile.email || user?.email)) {
+        await supabase.functions.invoke('send-booking-email', {
+          body: {
+            bookingId: bookingRef,
+            passengerName: passengers[0]?.name || profile.name || 'Traveler',
+            customerEmail: profile.email || user?.email,
+            journeyDate: search.date || selectedTrip?.date || '2026-08-26',
+            fromLocation: search.from || selectedTrip?.pickup || 'Bengaluru',
+            toLocation: search.to || selectedTrip?.drop || 'Kochi',
+            departureTime: selectedTrip?.departure || selectedTrip?.depTime || '21:00',
+            arrivalTime: selectedTrip?.arrival || selectedTrip?.arrTime || '06:30',
+            seatNumbers: selectedSeats,
+            passengerCount: selectedSeats.length || passengers.length || 1,
+            totalAmount: grand,
+            bookingStatus: 'Confirmed'
+          }
+        });
+      }
+    } catch (emailErr) {
+      console.warn('[Booking] Confirmation email send error:', emailErr);
+    }
+
+    try {
+      localStorage.setItem('TVN_LAST_BOOKING_CODE', bookingRef);
+    } catch (e) {}
 
     // Save passengers to saved travelers list if new
     passengers.forEach(p => {
@@ -289,36 +394,131 @@ export default function App() {
     setNotifs(prev => [
       {
         id: Date.now(),
-        text: `Booking ${bookingId} confirmed: Seats ${selectedSeats.join(', ')} to ${search.to}!`,
+        text: `Booking ${bookingRef} confirmed: Seats ${selectedSeats.join(', ')} to ${search.to}!`,
         time: 'Just now',
         unread: true
       },
       ...prev
     ]);
 
-    showToast('Payment successful! Seats confirmed.');
+    showToast(`Payment successful! Confirmed ${selectedSeats.join(', ')}.`);
     go('confirmation');
   };
 
-  // Cancel Booking
-  const handleCancelBooking = () => {
-    if (window.confirm('Are you sure you want to cancel this booking? This will release your held seats.')) {
+  // Cancel Booking in Supabase & local state
+  const handleCancelBooking = async () => {
+    if (window.confirm('Are you sure you want to cancel this booking? This will release your seats in Supabase.')) {
       if (confirmedBooking) {
         setPastBookings(prev => [
           { ...confirmedBooking, status: 'Cancelled' },
           ...prev
         ]);
+
+        await cancelBookingInDb(
+          confirmedBooking.booking_reference || confirmedBooking.id,
+          confirmedBooking.trip?.id,
+          confirmedBooking.selectedSeats
+        );
       }
       setConfirmedBooking(null);
       try {
         localStorage.removeItem('TVN_LAST_BOOKING_CODE');
       } catch (e) {}
-      showToast('Booking has been cancelled.', 'warn');
+      showToast('Booking has been cancelled in database.', 'warn');
       go('landing');
     }
   };
 
+  // 0. AUTH INITIALIZATION LOADING SCREEN
+  if (loading) {
+    return (
+      <div
+        style={{
+          fontFamily: FONT,
+          backgroundColor: C.ivory,
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#164A32'
+        }}
+      >
+        <Pookalam size={64} spin speed={25} />
+        <div style={{ marginTop: 18, fontWeight: 800, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase', color: '#164A32' }}>
+          Loading THIRUVONAM…
+        </div>
+      </div>
+    );
+  }
 
+  // 1. NOT AUTHENTICATED -> Render Login Page or Email Verified Page
+  if (!isAuthenticated) {
+    if (view === 'email-verified') {
+      return (
+        <div
+          style={{
+            fontFamily: FONT,
+            backgroundColor: C.ivory,
+            minHeight: '100vh',
+            color: C.charcoal,
+            display: 'flex',
+            flexDirection: 'column'
+          }}
+        >
+          <EmailVerifiedPage onContinue={() => go('landing')} />
+          <ToastView toast={toast} />
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={{
+          fontFamily: FONT,
+          backgroundColor: C.ivory,
+          minHeight: '100vh',
+          color: C.charcoal,
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+      >
+        <LoginPage
+          onLoginSuccess={(u) => {
+            if (u?.role === 'admin') {
+              setView('admin');
+            } else {
+              setView('landing');
+            }
+          }}
+          showToast={showToast}
+          go={go}
+        />
+        <ToastView toast={toast} />
+      </div>
+    );
+  }
+
+  // 2. AUTHENTICATED ADMIN -> Render Dedicated Admin Experience
+  if (isAdmin) {
+    return (
+      <div
+        style={{
+          fontFamily: FONT,
+          minHeight: '100vh',
+          backgroundColor: '#F8F9FA'
+        }}
+      >
+        <AdminPage
+          go={go}
+          showToast={showToast}
+        />
+        <ToastView toast={toast} />
+      </div>
+    );
+  }
+
+  // 3. AUTHENTICATED USER -> Render User Travel Experience
   return (
     <div
       style={{
@@ -330,7 +530,7 @@ export default function App() {
         flexDirection: 'column'
       }}
     >
-      {/* Top Sticky Navbar */}
+      {/* User Navbar */}
       <Navbar
         view={view}
         go={go}
@@ -341,13 +541,15 @@ export default function App() {
         menuOpen={menuOpen}
         setMenuOpen={setMenuOpen}
         hasActiveBooking={!!confirmedBooking}
-        currentUser={profile}
-        isAdmin={isAdmin}
-        setIsAdmin={setIsAdmin}
+        showToast={showToast}
       />
 
-      {/* Main View Router */}
+      {/* Main User View Router */}
       <main style={{ flex: 1 }}>
+        {view === 'email-verified' && (
+          <EmailVerifiedPage onContinue={() => go('landing')} />
+        )}
+
         {view === 'landing' && (
           <Landing
             search={search}
@@ -487,22 +689,24 @@ export default function App() {
             setTravelers={setSavedTravelers}
             pastBookings={pastBookings}
             showToast={showToast}
-          />
-        )}
-
-        {view === 'admin' && (
-          <AdminPage
-            allBookings={confirmedBooking ? [confirmedBooking, ...pastBookings] : pastBookings}
             go={go}
           />
         )}
       </main>
 
-      {/* Global Footer */}
+      {/* Global User Footer */}
       <Footer go={go} />
 
       {/* Global Toast Alert */}
       <ToastView toast={toast} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <MainApp />
+    </AuthProvider>
   );
 }

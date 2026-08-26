@@ -15,14 +15,14 @@ export function PaymentPage({
 }) {
   const [method, setMethod] = useState('upi'); // upi | card | netbanking
   const [state, setState] = useState('idle'); // idle | loading | failed
-  const [upiId, setUpiId] = useState('aparna@okhdfcbank');
+  const [upiId, setUpiId] = useState('');
   const [showQr, setShowQr] = useState(false);
 
   // Card Form State
-  const [cardNumber, setCardNumber] = useState('4532 8921 4410 9821');
-  const [cardExpiry, setCardExpiry] = useState('08/29');
-  const [cardCvv, setCardCvv] = useState('842');
-  const [cardName, setCardName] = useState('Aparna Krishnan');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardName, setCardName] = useState('');
 
   // Netbanking State
   const [selectedBank, setSelectedBank] = useState('HDFC Bank');

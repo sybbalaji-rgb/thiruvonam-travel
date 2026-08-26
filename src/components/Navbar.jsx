@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   Sparkles, Bell, User, Menu, X, Check, ArrowRight,
-  ShieldCheck, Users, Calendar, LayoutDashboard, Ticket
+  ShieldCheck, Users, Calendar, LayoutDashboard, Ticket, LogOut, Compass
 } from 'lucide-react';
 import { C, shadowLg } from '../data/mockData';
 import { Pookalam } from './Pookalam';
+import { useAuth } from '../context/AuthContext';
 
 export function Navbar({
   view,
@@ -16,11 +17,11 @@ export function Navbar({
   menuOpen,
   setMenuOpen,
   hasActiveBooking,
-  currentUser,
-  isAdmin,
-  setIsAdmin
+  showToast
 }) {
+  const { user, isAdmin, logout } = useAuth();
   const [scrolled, setScrolled] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const unreadCount = notifs.filter(n => n.unread).length;
 
   useEffect(() => {
@@ -35,14 +36,36 @@ export function Navbar({
     setNotifs(prev => prev.map(n => ({ ...n, unread: false })));
   };
 
+  const handleLogout = async () => {
+    await logout();
+    setUserDropdownOpen(false);
+    setMenuOpen(false);
+    showToast?.('Logged out successfully. See you home this Onam!');
+    go('login');
+  };
+
+  // User-facing navigation items
   const navItems = [
     { label: 'Home', target: 'landing' },
+    {
+      label: 'Plan Journey',
+      target: 'landing',
+      action: () => {
+        if (view === 'landing') {
+          const el = document.getElementById('tvn-search-card');
+          el?.scrollIntoView({ behavior: 'smooth' });
+        } else {
+          go('landing');
+        }
+      }
+    },
     {
       label: 'My Journey',
       target: 'myjourney',
       badge: hasActiveBooking ? 'Active' : null
     },
     { label: 'Travel Groups', target: 'groups' },
+    { label: 'Profile', target: 'profile' },
   ];
 
   return (
@@ -53,10 +76,10 @@ export function Navbar({
         zIndex: 100,
         background: scrolled
           ? 'rgba(255, 248, 231, 0.95)'
-          : 'rgba(255, 248, 231, 0.75)',
+          : 'rgba(255, 248, 231, 0.82)',
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
-        borderBottom: scrolled ? `1px solid ${C.border}` : '1px solid rgba(212, 175, 55, 0.2)',
+        borderBottom: scrolled ? `1px solid ${C.border}` : '1px solid rgba(212, 175, 55, 0.25)',
         boxShadow: scrolled ? '0 4px 20px rgba(6, 78, 59, 0.06)' : 'none',
         transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
       }}
@@ -71,7 +94,7 @@ export function Navbar({
           justifyContent: 'space-between'
         }}
       >
-        {/* Brand Logo with Gold Pookalam Accent Dot */}
+        {/* Brand Logo with Gold Pookalam Accent */}
         <div
           id="nav-logo"
           onClick={() => go('landing')}
@@ -88,7 +111,7 @@ export function Navbar({
               width: 38,
               height: 38,
               borderRadius: 12,
-              background: 'linear-gradient(135deg, #064E3B 0%, #022C22 100%)',
+              background: 'linear-gradient(135deg, #164A32 0%, #064E3B 100%)',
               border: '1.5px solid #D4AF37',
               display: 'flex',
               alignItems: 'center',
@@ -106,7 +129,7 @@ export function Navbar({
                 fontWeight: 900,
                 fontSize: 19,
                 letterSpacing: 0.8,
-                color: C.green,
+                color: '#164A32',
                 lineHeight: 1.05,
                 display: 'flex',
                 alignItems: 'center',
@@ -144,24 +167,27 @@ export function Navbar({
           className="tvn-desktop-nav"
           style={{
             display: 'flex',
-            gap: 32,
+            gap: 28,
             alignItems: 'center'
           }}
         >
           {navItems.map(item => {
-            const active = view === item.target;
+            const active = view === item.target && item.label !== 'Plan Journey';
             return (
               <button
                 key={item.label}
                 id={`nav-link-${item.target}`}
-                onClick={() => go(item.target)}
+                onClick={() => {
+                  if (item.action) item.action();
+                  else go(item.target);
+                }}
                 style={{
                   background: 'none',
                   border: 'none',
                   cursor: 'pointer',
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: active ? 800 : 600,
-                  color: active ? C.green : C.charcoal,
+                  color: active ? '#164A32' : C.charcoal,
                   position: 'relative',
                   padding: '8px 2px',
                   display: 'inline-flex',
@@ -175,7 +201,7 @@ export function Navbar({
                   <span
                     style={{
                       background: 'linear-gradient(135deg, #FDE047 0%, #D4AF37 100%)',
-                      color: C.greenDark,
+                      color: '#064E3B',
                       fontSize: 10,
                       fontWeight: 900,
                       padding: '2px 7px',
@@ -207,7 +233,7 @@ export function Navbar({
 
         {/* Action Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {/* Find My Way Home CTA Button (Deep Green with Gold Hover) */}
+          {/* Find My Way Home CTA Button */}
           <button
             id="nav-cta-btn"
             onClick={() => {
@@ -220,7 +246,7 @@ export function Navbar({
             }}
             className="btn-primary-onam tvn-desktop-only"
             style={{
-              padding: '8px 18px',
+              padding: '8px 16px',
               borderRadius: 12,
               fontSize: 13,
               fontWeight: 800,
@@ -228,33 +254,12 @@ export function Navbar({
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6
+              gap: 6,
+              background: 'linear-gradient(135deg, #164A32 0%, #246B45 100%)'
             }}
           >
-            <span>Find My Way Home</span>
+            <span>Book Ride Home</span>
             <ArrowRight size={14} className="btn-arrow-icon" color="#FDE047" />
-          </button>
-
-          {/* Admin Switch button */}
-          <button
-            id="nav-admin-btn"
-            onClick={() => go('admin')}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 999,
-              border: `1px solid ${view === 'admin' ? C.green : C.border}`,
-              background: view === 'admin' ? C.greenSoft : '#FFFDF5',
-              color: view === 'admin' ? C.green : C.gray,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5
-            }}
-          >
-            <LayoutDashboard size={13} color={view === 'admin' ? C.green : C.gray} />
-            <span className="tvn-desktop-only">Admin</span>
           </button>
 
           {/* Notifications Dropdown Toggle */}
@@ -322,7 +327,7 @@ export function Navbar({
                     background: C.ivory
                   }}
                 >
-                  <span style={{ color: C.green }}>Notifications ({unreadCount} new)</span>
+                  <span style={{ color: '#164A32' }}>Notifications ({unreadCount} new)</span>
                   {unreadCount > 0 && (
                     <span
                       onClick={markAllRead}
@@ -397,50 +402,180 @@ export function Navbar({
             )}
           </div>
 
-          {/* User Profile Button */}
-          <div
-            id="nav-profile-btn"
-            onClick={() => go('profile')}
-            style={{
-              height: 38,
-              padding: '0 12px 0 6px',
-              borderRadius: 999,
-              background: C.goldSoft,
-              border: '1px solid rgba(212, 175, 55, 0.4)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              cursor: 'pointer',
-              userSelect: 'none'
-            }}
-          >
+          {/* User Profile Pill & Dropdown */}
+          <div style={{ position: 'relative' }}>
             <div
+              id="nav-profile-btn"
+              onClick={() => setUserDropdownOpen(o => !o)}
               style={{
-                width: 26,
-                height: 26,
-                borderRadius: '50%',
-                background: C.green,
+                height: 38,
+                padding: '0 12px 0 6px',
+                borderRadius: 999,
+                background: C.goldSoft,
+                border: '1px solid rgba(212, 175, 55, 0.5)',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                color: C.ivory,
-                fontSize: 11.5,
-                fontWeight: 800
+                gap: 8,
+                cursor: 'pointer',
+                userSelect: 'none',
+                transition: 'all 0.15s ease'
               }}
+              title={user ? `Signed in as ${user.name}` : 'Account'}
             >
-              {currentUser?.name ? currentUser.name[0] : 'A'}
+              <div
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: '50%',
+                  background: '#164A32',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: C.ivory,
+                  fontSize: 11.5,
+                  fontWeight: 800
+                }}
+              >
+                {user?.avatar || (user?.name ? user.name[0] : 'U')}
+              </div>
+              <span
+                className="tvn-desktop-only"
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  color: '#164A32'
+                }}
+              >
+                {user?.name ? user.name.split(' ')[0] : 'Traveler'}
+              </span>
             </div>
-            <span
-              className="tvn-desktop-only"
-              style={{
-                fontSize: 12.5,
-                fontWeight: 800,
-                color: C.green
-              }}
-            >
-              {currentUser?.name?.split(' ')[0] || 'Profile'}
-            </span>
+
+            {/* Profile Menu Dropdown */}
+            {userDropdownOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: 48,
+                  width: 220,
+                  background: '#FFFFFF',
+                  border: `1.5px solid ${C.border}`,
+                  borderRadius: 16,
+                  boxShadow: shadowLg,
+                  overflow: 'hidden',
+                  zIndex: 200,
+                  padding: 6,
+                  animation: 'tvn-scale-in 0.18s ease'
+                }}
+              >
+                <div style={{ padding: '10px 12px', borderBottom: `1px solid ${C.borderSubtle}` }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: C.charcoal }}>{user?.name || 'Traveler'}</div>
+                  <div style={{ fontSize: 11, color: C.gray, textOverflow: 'ellipsis', overflow: 'hidden' }}>{user?.email}</div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '4px 0' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      go('profile');
+                      setUserDropdownOpen(false);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: 'none',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: C.charcoal,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <User size={15} color="#164A32" />
+                    <span>My Profile & Bookings</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      go('groups');
+                      setUserDropdownOpen(false);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: 'none',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: C.charcoal,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <Users size={15} color="#164A32" />
+                    <span>Travel Groups</span>
+                  </button>
+                </div>
+
+                <div style={{ borderTop: `1px solid ${C.borderSubtle}`, paddingTop: 4 }}>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: '#FEF2F2',
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                      color: C.error,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <LogOut size={15} color={C.error} />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Logout Icon Button (Desktop Quick Action) */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="tvn-desktop-only"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: '50%',
+              background: '#FFFDF5',
+              border: `1px solid ${C.border}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: C.error
+            }}
+            title="Sign Out"
+          >
+            <LogOut size={15} />
+          </button>
 
           {/* Mobile Menu Toggle */}
           <button
@@ -476,13 +611,14 @@ export function Navbar({
             <div
               key={item.label}
               onClick={() => {
-                go(item.target);
+                if (item.action) item.action();
+                else go(item.target);
                 setMenuOpen(false);
               }}
               style={{
                 fontWeight: 700,
                 fontSize: 15,
-                color: view === item.target ? C.green : C.charcoal,
+                color: view === item.target ? '#164A32' : C.charcoal,
                 display: 'flex',
                 justifyContent: 'space-between',
                 padding: '4px 0'
@@ -493,7 +629,7 @@ export function Navbar({
                 <span
                   style={{
                     background: C.gold,
-                    color: C.greenDark,
+                    color: '#064E3B',
                     fontSize: 10,
                     fontWeight: 800,
                     padding: '2px 8px',
@@ -509,37 +645,18 @@ export function Navbar({
           <div style={{ height: 1, background: C.border, margin: '4px 0' }} />
 
           <div
-            onClick={() => {
-              go('profile');
-              setMenuOpen(false);
-            }}
+            onClick={handleLogout}
             style={{
-              fontWeight: 700,
+              fontWeight: 800,
               fontSize: 15,
-              color: C.charcoal,
+              color: C.error,
               display: 'flex',
               alignItems: 'center',
-              gap: 8
+              gap: 8,
+              cursor: 'pointer'
             }}
           >
-            <User size={16} /> My Account & Saved Travelers
-          </div>
-
-          <div
-            onClick={() => {
-              go('admin');
-              setMenuOpen(false);
-            }}
-            style={{
-              fontWeight: 700,
-              fontSize: 15,
-              color: C.charcoal,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8
-            }}
-          >
-            <LayoutDashboard size={16} /> Admin Control Dashboard
+            <LogOut size={16} /> Sign Out ({user?.name?.split(' ')[0] || 'Account'})
           </div>
         </div>
       )}
